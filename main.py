@@ -4,6 +4,7 @@ import json
 from src.humanprompt import RequestError, build_request
 from src.llm import PROVIDERS, model_for
 from src.pipeline import MAX_REPAIR_ROUNDS, run_condition_a, run_condition_b
+from src.runtime import execute_workflow
 from src.verify import VerifyConfig
 
 
@@ -40,6 +41,8 @@ def parse_args():
                         help="a tool that needs a human approval step before it (repeatable)")
     parser.add_argument("--input", action="append", default=[], metavar="VALUE",
                         help="a value available at the start, e.g. 'email' (repeatable)")
+    parser.add_argument("--execute", action="store_true",
+                        help="automatically execute the generated graph in LangGraph if verified")
     return parser.parse_args()
 
 
@@ -104,6 +107,20 @@ def main():
             continue
 
         print_run(run)
+
+        # If graph is verified, offer or run LangGraph execution
+        final_graph = run.final.graph
+        if final_graph is not None and run.status == "PASS":
+            should_run = args.execute
+            if not should_run:
+                try:
+                    ans = input("Execute this workflow in LangGraph? [y/N]: ").strip().lower()
+                    should_run = ans in ("y", "yes")
+                except (EOFError, KeyboardInterrupt):
+                    should_run = False
+
+            if should_run:
+                execute_workflow(final_graph, interactive=True)
 
 
 if __name__ == "__main__":

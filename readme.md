@@ -108,6 +108,7 @@ Options (add after `main.py`):
 | `--sensitive gmail_send` | that tool needs a human approval step before it |
 | `--require-human` | the workflow must contain a human step |
 | `--input email` | a value that is available at the start |
+| `--execute` | automatically execute the verified workflow in LangGraph |
 
 The app only **designs and checks** workflows; nothing is executed. The tools in `src/catalog.py` (Gmail, Sheets,
 Calendar, web search) are names and parameters only. A run can take up to about 2 minutes.
@@ -129,7 +130,7 @@ docker compose run --rm langgraph-app python scripts/smoke_llm.py
 | `src/verify/report.py`, `repair.py` | combined report, verdict, repair message | om (evaluator) |
 | `src/pipeline.py` | conditions A and B, the repair loop (`MAX_REPAIR_ROUNDS = 3`) | shared |
 | `src/catalog.py` | the tools the LLM may use, and what each tool reads/writes | shared |
-| improver (refactoring, Pareto, LangGraph export) | not built yet | march |
+| `src/runtime/` | LangGraph export, mock tools, and runtime execution | march (improver) |
 
 ## 8. Troubleshooting
 
