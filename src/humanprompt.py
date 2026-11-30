@@ -1,5 +1,7 @@
 # Human prompt parsing and validation
 # It cleans and checks the user's input: removes extra spaces, rejects empty or too-long text, checks the tool names exist, and packs it all into a UserRequest
+from __future__ import annotations
+
 from dataclasses import dataclass
  
 from src.catalog import TOOLS_BY_NAME

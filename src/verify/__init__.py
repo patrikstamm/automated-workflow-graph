@@ -1,5 +1,7 @@
 # Evaluator module: verification of normalized workflow graphs.
 # AgentProof's checks run in src/verify/baseline/; our own checks in src/verify/ours/.
+from __future__ import annotations
+
 from src.schema import WorkflowGraph
 from src.verify.config import OrderRule, VerifyConfig
 from src.verify.repair import repair_message
