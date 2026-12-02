@@ -16,3 +16,6 @@ venv/
 
 # ignore local config files (patrik's test files)
 testllm.py
+
+# Benchmark output (scripts/bench_verify.py); the paper's CSV is committed only at the final evaluation
+results/
