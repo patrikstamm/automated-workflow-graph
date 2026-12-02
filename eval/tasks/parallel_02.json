@@ -1,0 +1,32 @@
+{
+  "id": "parallel_02",
+  "category": "parallel",
+  "prompt": "Search the web for the latest news about Acme Corp and read the 'Accounts' sheet, then append a one-line status note about Acme to the 'Notes' sheet.",
+  "tools": [
+    "web_search",
+    "sheets_read",
+    "sheets_append",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "web_search",
+      "sheets_read",
+      "sheets_append"
+    ],
+    "must_not_use": [
+      "gmail_send"
+    ],
+    "order": [
+      [
+        "web_search",
+        "sheets_append"
+      ],
+      [
+        "sheets_read",
+        "sheets_append"
+      ]
+    ]
+  }
+}

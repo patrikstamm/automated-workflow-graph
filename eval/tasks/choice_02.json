@@ -1,0 +1,39 @@
+{
+  "id": "choice_02",
+  "category": "choice",
+  "prompt": "Check my calendar for 2026-12-24. If the day is free, create an event called 'Holiday' that day; if not, email me at me@example.com listing the events already booked.",
+  "tools": [
+    "calendar_list",
+    "calendar_create",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "must_use": [
+      "calendar_create",
+      "gmail_send"
+    ],
+    "every_run": [
+      "calendar_list"
+    ],
+    "order": [
+      [
+        "calendar_list",
+        "calendar_create"
+      ],
+      [
+        "calendar_list",
+        "gmail_send"
+      ]
+    ],
+    "not_together": [
+      [
+        "calendar_create",
+        "gmail_send"
+      ]
+    ],
+    "needs": [
+      "choice"
+    ]
+  }
+}

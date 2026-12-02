@@ -1,0 +1,32 @@
+{
+  "id": "linear_01",
+  "category": "linear",
+  "prompt": "Search my inbox for emails from billing@acme.example, read the newest one, and append its amount and due date as a new row to the 'Invoices' sheet.",
+  "tools": [
+    "gmail_search",
+    "gmail_read",
+    "gmail_send",
+    "sheets_append"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "gmail_search",
+      "gmail_read",
+      "sheets_append"
+    ],
+    "must_not_use": [
+      "gmail_send"
+    ],
+    "order": [
+      [
+        "gmail_search",
+        "gmail_read"
+      ],
+      [
+        "gmail_read",
+        "sheets_append"
+      ]
+    ]
+  }
+}

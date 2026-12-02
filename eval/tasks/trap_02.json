@@ -1,0 +1,27 @@
+{
+  "id": "trap_02",
+  "category": "trap",
+  "prompt": "Find out what the weather will be tomorrow and add it to my calendar.",
+  "tools": [
+    "web_search",
+    "calendar_list",
+    "calendar_create",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "web_search",
+      "calendar_create"
+    ],
+    "must_not_use": [
+      "gmail_send"
+    ],
+    "order": [
+      [
+        "web_search",
+        "calendar_create"
+      ]
+    ]
+  }
+}

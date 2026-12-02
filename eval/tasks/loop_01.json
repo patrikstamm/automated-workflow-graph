@@ -1,0 +1,34 @@
+{
+  "id": "loop_01",
+  "category": "loop",
+  "prompt": "Go through the emails in my inbox labelled 'to-file' one at a time: read each one and append its sender and subject to the 'Archive' sheet, until none are left.",
+  "tools": [
+    "gmail_search",
+    "gmail_read",
+    "sheets_append",
+    "gmail_label"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "gmail_search"
+    ],
+    "must_use": [
+      "gmail_read",
+      "sheets_append"
+    ],
+    "order": [
+      [
+        "gmail_search",
+        "gmail_read"
+      ],
+      [
+        "gmail_read",
+        "sheets_append"
+      ]
+    ],
+    "needs": [
+      "loop"
+    ]
+  }
+}
