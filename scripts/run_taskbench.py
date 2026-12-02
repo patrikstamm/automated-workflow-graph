@@ -2,7 +2,8 @@
 #
 #   docker compose run --rm langgraph-app python scripts/run_taskbench.py --limit 50
 #
-# Needs the TaskBench domain folder (tool_desc.json and data.json) under --data-dir.
+# Needs the TaskBench domain folder (tool_desc.json and data.json) under --data-dir; missing files are
+# downloaded from TaskBench's GitHub repo on the first run (about 9 MB; --no-download to turn off).
 # Writes to --out:
 #   predictions_<A|B>.jsonl  one {"id", "result": {task_steps, task_nodes, task_links}} per example
 #   runs_<A|B>.jsonl         status, repair rounds, tokens and verdicts per example
@@ -21,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import src.generation.generate as gen_module  # noqa: E402
 from src.benchmarks.taskbench import (  # noqa: E402
-    answer_to_draft, catalog_from_tools, draft_to_prediction, invalid_reason, keep_scored_args, load_examples,
+    answer_to_draft, catalog_from_tools, draft_to_prediction, ensure_data, invalid_reason, keep_scored_args,
+    load_examples,
     load_tools, make_request, score, to_our_tools,
 )
 from src.catalog import TOOLS  # noqa: E402
@@ -49,6 +51,8 @@ def parse_args(argv=None):
                    help="taskbench: offer TaskBench's 40 tools; ours: offer src/catalog.py and use only examples "
                         "whose tools all have a counterpart there (OUR_TOOLS in src/benchmarks/taskbench.py)")
     p.add_argument("--out", help="default: results/taskbench/dailylifeapis[_ours]")
+    p.add_argument("--no-download", action="store_true",
+                   help="do not download missing data files from TaskBench's GitHub repo")
     p.add_argument("--keep-invalid", action="store_true",
                    help="also run examples whose answer uses a tool missing from tool_desc.json or is malformed")
     return p.parse_args(argv)
@@ -129,6 +133,11 @@ def main(argv=None):
     ours = args.tools == "ours"
     data_dir = Path(args.data_dir)
     out = Path(args.out or ("results/taskbench/dailylifeapis" + ("_ours" if ours else "")))
+    if not args.no_download:
+        try:
+            ensure_data(data_dir)
+        except OSError as e:   # no internet, GitHub down, ...
+            print(f"Download failed: {e}")
     for name in ("tool_desc.json", "data.json"):
         if not (data_dir / name).exists():
             sys.exit(f"Missing {data_dir / name}. Download tool_desc.json and data.json from\n  {DATA_URL}\n"

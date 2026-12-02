@@ -26,6 +26,36 @@ TYPE_MAP = {"string": "string", "date": "string", "number": "number", "integer":
             "boolean": "boolean", "array": "array", "list": "array", "object": "object"}
 
 
+# ---------- download ----------
+
+DATA_FILES = ("tool_desc.json", "data.json")
+RAW_URL = "https://raw.githubusercontent.com/microsoft/JARVIS/main/taskbench/{domain}/{name}"
+
+
+def ensure_data(data_dir: str | Path, log=print) -> list[str]:
+    """Download tool_desc.json and data.json (about 9 MB) from TaskBench's GitHub repo if they are missing.
+    The domain is the folder name, e.g. data_dailylifeapis. Returns the names of the files downloaded.
+    Each file is written to a .part file first, so a broken download never leaves a half file behind."""
+    from urllib.request import urlopen
+
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    fetched = []
+    for name in DATA_FILES:
+        target = data_dir / name
+        if target.exists():
+            continue
+        url = RAW_URL.format(domain=data_dir.name, name=name)
+        log(f"Downloading {url}")
+        part = target.with_name(name + ".part")
+        with urlopen(url, timeout=60) as response, open(part, "wb") as f:
+            while chunk := response.read(1 << 16):
+                f.write(chunk)
+        part.replace(target)
+        fetched.append(name)
+    return fetched
+
+
 # ---------- tools ----------
 
 @dataclass(frozen=True)

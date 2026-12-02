@@ -345,4 +345,52 @@ def test_answer_to_draft_fills_missing_parameters():
 def test_runner_stops_without_data(tmp_path):
     import scripts.run_taskbench as runner
     with pytest.raises(SystemExit, match="tool_desc.json"):
-        runner.main(["--data-dir", str(tmp_path / "missing")])
+        runner.main(["--data-dir", str(tmp_path / "missing"), "--no-download"])
+
+
+class FakeResponse:
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def read(self, n=-1):
+        chunk, self.body = self.body[:n], self.body[n:]
+        return chunk
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_missing_data_is_downloaded_once(tmp_path, monkeypatch):
+    import urllib.request
+    from src.benchmarks.taskbench import ensure_data
+
+    files = {"tool_desc.json": json.dumps(TOOL_DESC).encode(), "data.json": (json.dumps(SINGLE) + "\n").encode()}
+    urls = []
+    def fake_urlopen(url, timeout=None):
+        urls.append(url)
+        return FakeResponse(files[url.rsplit("/", 1)[1]])
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    d = tmp_path / "data_dailylifeapis"
+    assert ensure_data(d, log=lambda *_: None) == ["tool_desc.json", "data.json"]
+    assert urls[0] == ("https://raw.githubusercontent.com/microsoft/JARVIS/main/taskbench/"
+                       "data_dailylifeapis/tool_desc.json")
+    assert [e.id for e in load_examples(d / "data.json")] == ["00000002"]
+    assert not list(d.glob("*.part"))
+    assert ensure_data(d, log=lambda *_: None) == []                 # already there: nothing downloaded
+    assert len(urls) == 2
+
+
+def test_failed_download_leaves_no_file(tmp_path, monkeypatch):
+    import urllib.request
+    from src.benchmarks.taskbench import ensure_data
+
+    def offline(url, timeout=None):
+        raise OSError("no internet")
+    monkeypatch.setattr(urllib.request, "urlopen", offline)
+    with pytest.raises(OSError):
+        ensure_data(tmp_path / "data_dailylifeapis", log=lambda *_: None)
+    assert not (tmp_path / "data_dailylifeapis" / "tool_desc.json").exists()
