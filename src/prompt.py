@@ -65,10 +65,14 @@ def type_name(info: dict) -> str:
     return info.get("type", "any")
  
  
-def describe_tools(tool_names: list[str]) -> str:
-    """Turn the chosen tools into a readable list for the prompt."""
+def describe_tools(tool_names: list[str], docs: dict[str, str] | None = None) -> str:
+    """Turn the chosen tools into a readable list for the prompt.
+    docs gives ready-made lines for tools outside src/catalog.py (e.g. TaskBench tools)."""
     lines = []
     for name in tool_names:
+        if docs and name in docs:
+            lines.append(f"- {docs[name]}")
+            continue
         tool = TOOLS_BY_NAME[name]
         # tool.args looks like {"sheet": {"type": "string", ...}, ...}
         params = ", ".join(f"{p}: {type_name(info)}" for p, info in tool.args.items())
@@ -79,7 +83,7 @@ def describe_tools(tool_names: list[str]) -> str:
 def build_system_prompt(request: UserRequest) -> str:
     return (
         f"{ROLE}\n\n"
-        f"Tools you may use:\n{describe_tools(request.tools)}\n\n"
+        f"Tools you may use:\n{describe_tools(request.tools, request.tool_docs)}\n\n"
         f"{FORMAT_RULES}\n\n"
         f"Example request: {EXAMPLE_REQUEST}\n"
         f"Example answer:\n{EXAMPLE_WORKFLOW}\n\n"

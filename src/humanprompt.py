@@ -2,8 +2,8 @@
 # It cleans and checks the user's input: removes extra spaces, rejects empty or too-long text, checks the tool names exist, and packs it all into a UserRequest
 from __future__ import annotations
 
-from dataclasses import dataclass
- 
+from dataclasses import dataclass, field
+
 from src.catalog import TOOLS_BY_NAME
  
 MAX_LENGTH = 2000  # characters
@@ -13,7 +13,10 @@ MAX_LENGTH = 2000  # characters
 class UserRequest:
     text: str          # the task description, cleaned up
     tools: list[str]   # tool names the LLM is allowed to use
- 
+    # Prompt line per tool, for tools that are not in src/catalog.py (benchmark tool sets such as TaskBench).
+    # Empty means the descriptions come from the catalog.
+    tool_docs: dict[str, str] = field(default_factory=dict)
+
  
 class RequestError(ValueError):
     """Raised when the human's input can't be used."""
