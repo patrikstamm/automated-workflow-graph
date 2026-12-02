@@ -21,8 +21,9 @@ task → LLM draft (JSON) → format check → normalize → verify ──PASS�
 ```bash
 git clone https://github.com/patrikstamm/automated-workflow-graph.git
 cd automated-workflow-graph
-git checkout plan          # integration branch with the latest work
 ```
+
+The latest work is on `main`, so there is no branch to switch to.
 
 ## 3. Add your API keys
 
