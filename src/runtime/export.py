@@ -88,7 +88,7 @@ def _create_tool_handler(node: GraphNode, tool_map: dict[str, Callable[..., Any]
     return tool_node
 
 
-def _create_llm_handler(node: GraphNode) -> Callable[[WorkflowState], dict[str, Any]]:
+def _create_llm_handler(node: GraphNode, llm_provider: str | None = None) -> Callable[[WorkflowState], dict[str, Any]]:
     task = node.metadata.task or "Process inputs"
     reads = node.metadata.reads
     writes = node.metadata.writes
@@ -97,26 +97,56 @@ def _create_llm_handler(node: GraphNode) -> Callable[[WorkflowState], dict[str, 
         data = state.get("data", {})
         inputs = {k: data.get(k) for k in reads if k in data}
 
-        # Simulated LLM output based on task and provided inputs
-        generated_summary = f"[Summary of {list(inputs.keys())}]: Task '{task}' completed successfully."
-        if "classify" in task.lower():
-            # Default classification
-            generated_summary = "urgent" if "urgent" in str(inputs).lower() else "normal"
-        elif "summarise" in task.lower() or "summary" in task.lower():
-            details = []
-            for k, v in inputs.items():
-                if isinstance(v, list):
-                    details.append(f"{len(v)} item(s) from {k}")
-                else:
-                    details.append(f"{k}")
-            generated_summary = f"Executive Summary: Processed {', '.join(details)} for task '{task}'."
-
         updates: dict[str, Any] = {}
-        if len(writes) == 1:
-            updates[writes[0]] = generated_summary
-        elif writes:
-            for w in writes:
-                updates[w] = generated_summary
+        if llm_provider is not None and writes:
+            from src.llm import call as llm_call
+
+            props = {w: {"type": "string"} for w in writes}
+            schema = {
+                "type": "object",
+                "properties": props,
+                "required": list(writes),
+                "additionalProperties": False,
+            }
+            system = (
+                "You are executing one step in a workflow. "
+                "Read the provided state inputs and return ONLY a JSON object with the exact required keys. "
+                "For IDs, emails, dates, or numbers extracted from tool outputs, copy the exact value."
+            )
+            user_msg = (
+                f"Task: {task}\n"
+                f"Inputs from previous steps:\n{json.dumps(inputs, default=str, ensure_ascii=False)}\n"
+                f"Return JSON with keys: {writes}"
+            )
+            res = llm_call(llm_provider, system, [{"role": "user", "content": user_msg}], schema=schema)
+            try:
+                parsed = json.loads(res.text)
+                if isinstance(parsed, dict):
+                    for w in writes:
+                        if w in parsed:
+                            updates[w] = parsed[w]
+            except Exception:
+                for w in writes:
+                    updates[w] = res.text
+        else:
+            # Simulated LLM output based on task and provided inputs
+            generated_summary = f"[Summary of {list(inputs.keys())}]: Task '{task}' completed successfully."
+            if "classify" in task.lower():
+                generated_summary = "urgent" if "urgent" in str(inputs).lower() else "normal"
+            elif "summarise" in task.lower() or "summary" in task.lower():
+                details = []
+                for k, v in inputs.items():
+                    if isinstance(v, list):
+                        details.append(f"{len(v)} item(s) from {k}")
+                    else:
+                        details.append(f"{k}")
+                generated_summary = f"Executive Summary: Processed {', '.join(details)} for task '{task}'."
+
+            if len(writes) == 1:
+                updates[writes[0]] = generated_summary
+            elif writes:
+                for w in writes:
+                    updates[w] = generated_summary
 
         log_msg = f"★ LLM [{node.id}] processed task: '{task}'"
         return {
@@ -158,11 +188,50 @@ def _create_human_handler(node: GraphNode, human_input_fn: Callable[[str, list[s
     return human_node
 
 
-def _create_router_handler(node: GraphNode) -> Callable[[WorkflowState], dict[str, Any]]:
+def _create_router_handler(
+    node: GraphNode,
+    out_conditions: list[str] | None = None,
+    llm_provider: str | None = None,
+) -> Callable[[WorkflowState], dict[str, Any]]:
+    reads = node.metadata.reads
+    conds = out_conditions or []
+
     def router_node(state: WorkflowState) -> dict[str, Any]:
+        data = state.get("data", {})
+        decision_key = f"__decision_{node.id}"
+        updates: dict[str, Any] = {}
+
+        if decision_key not in data and conds:
+            # Check if any read value already matches a condition
+            matched = None
+            for r in reads:
+                val = str(data.get(r, "")).strip()
+                if val in conds:
+                    matched = val
+                    break
+            if matched is None and llm_provider is not None:
+                from src.llm import call as llm_call
+
+                inputs = {k: data.get(k) for k in reads if k in data}
+                schema = {
+                    "type": "object",
+                    "properties": {"decision": {"type": "string", "enum": conds}},
+                    "required": ["decision"],
+                    "additionalProperties": False,
+                }
+                system = "You are a workflow router. Choose the single best branch condition based on the state inputs."
+                user_msg = f"Inputs: {json.dumps(inputs, default=str, ensure_ascii=False)}\nChoose one of: {conds}"
+                res = llm_call(llm_provider, system, [{"role": "user", "content": user_msg}], schema=schema)
+                try:
+                    matched = json.loads(res.text).get("decision")
+                except Exception:
+                    matched = None
+            if matched in conds:
+                updates[decision_key] = matched
+
         log_msg = f"⮀ Router [{node.id}] evaluated routing."
         return {
-            "data": {},
+            "data": updates,
             "logs": [log_msg],
             "steps_run": [node.id],
         }
@@ -185,21 +254,28 @@ def export_to_langgraph(
     graph: WorkflowGraph,
     tool_map: dict[str, Callable[..., Any]] | None = None,
     human_input_fn: Callable[[str, list[str]], str] | None = None,
+    llm_provider: str | None = None,
 ) -> CompiledStateGraph:
     """Compile a normalized WorkflowGraph into a LangGraph CompiledStateGraph."""
     tools = tool_map or MOCK_TOOLS
     builder = StateGraph(WorkflowState)
+
+    # Pre-group outgoing edges by source so routers know their conditions
+    edges_by_source: dict[str, list] = {}
+    for edge in graph.edges:
+        edges_by_source.setdefault(edge.source, []).append(edge)
 
     # 1. Register all nodes
     for node in graph.nodes:
         if node.kind == "tool":
             handler = _create_tool_handler(node, tools)
         elif node.kind == "llm":
-            handler = _create_llm_handler(node)
+            handler = _create_llm_handler(node, llm_provider=llm_provider)
         elif node.kind == "human":
             handler = _create_human_handler(node, human_input_fn)
         elif node.kind == "router":
-            handler = _create_router_handler(node)
+            conds = [e.condition for e in edges_by_source.get(node.id, []) if e.condition]
+            handler = _create_router_handler(node, out_conditions=conds, llm_provider=llm_provider)
         elif node.kind in ("entry", "exit", "passthrough"):
             handler = _create_passthrough_handler(node)
         else:
@@ -210,10 +286,7 @@ def export_to_langgraph(
     # 2. Connect Entry (START -> entry_id)
     builder.add_edge(START, graph.entry_id)
 
-    # 3. Group edges by source to handle conditional branching
-    edges_by_source: dict[str, list] = {}
-    for edge in graph.edges:
-        edges_by_source.setdefault(edge.source, []).append(edge)
+    # 3. Wire edges (handling conditional branching)
 
     for source_id, out_edges in edges_by_source.items():
         conditional_edges = [e for e in out_edges if e.condition]
