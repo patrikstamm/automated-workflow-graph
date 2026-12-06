@@ -1,0 +1,26 @@
+{
+  "id": "linear_02",
+  "category": "linear",
+  "prompt": "Look up my calendar events for tomorrow and email a short summary of them to me@example.com.",
+  "tools": [
+    "calendar_list",
+    "calendar_create",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "calendar_list",
+      "gmail_send"
+    ],
+    "must_not_use": [
+      "calendar_create"
+    ],
+    "order": [
+      [
+        "calendar_list",
+        "gmail_send"
+      ]
+    ]
+  }
+}

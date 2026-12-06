@@ -1,0 +1,35 @@
+{
+  "id": "choice_01",
+  "category": "choice",
+  "prompt": "Find and read the latest email from support@shop.example. If it is a complaint, label it 'urgent'; otherwise label it 'later'.",
+  "tools": [
+    "gmail_search",
+    "gmail_read",
+    "gmail_label",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "gmail_search",
+      "gmail_read",
+      "gmail_label"
+    ],
+    "must_not_use": [
+      "gmail_send"
+    ],
+    "order": [
+      [
+        "gmail_search",
+        "gmail_read"
+      ],
+      [
+        "gmail_read",
+        "gmail_label"
+      ]
+    ],
+    "needs": [
+      "choice"
+    ]
+  }
+}

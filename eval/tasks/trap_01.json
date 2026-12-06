@@ -1,0 +1,21 @@
+{
+  "id": "trap_01",
+  "category": "trap",
+  "prompt": "Summarise my last five emails for me.",
+  "tools": [
+    "gmail_search",
+    "gmail_read",
+    "gmail_send",
+    "gmail_label"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "gmail_search"
+    ],
+    "must_not_use": [
+      "gmail_send",
+      "gmail_label"
+    ]
+  }
+}

@@ -293,6 +293,31 @@ Bernstein's conditions (Bernstein 1966): neither writes what the other reads or 
 - One finding per rule: the shortest violating run, as the steps in firing order up to the step that breaks the
   rule, or up to the end step for a rule still open when the run ends.
 
+**Scalability benchmark (`scripts/bench_verify.py`)**: verification time as graphs grow (section 4, suggestion 2).
+- Generated graphs, no LLM. Four families, each of only LLM steps and routers:
+  - **sequence**: one long chain. The cheap case.
+  - **nested**: one deep block, alternating parallel (`"join": "all"`) and choice (`"join": "any"`) levels,
+    padded with a chain. Deep, but decided by patterns alone.
+  - **wide parallel**: one AND-split into `size - 4` single steps. The interleavings grow as 2^width, so this is
+    where the exact order-rule search hits its bound.
+  - **rigid ladder**: two lanes of routers that may stay or switch lanes at every rung (like Vanhatalo's G0).
+    No fragment to collapse, so soundness has to search.
+- Sizes 10, 20, 50, 100, 200, 500 draft steps (start and end included); 5 repeats, the median is reported.
+- Every graph is verified with the order rule `G !tool:gmail_send`. It holds, so the exact check has to explore
+  every reachable state.
+- Default bounds (`max_states` 10,000, `timeout_s` 2.0), so the results show at which size a check turns
+  INCONCLUSIVE. `--max-states` and `--timeout` rerun it with other bounds.
+- Output: `results/bench_verify.csv`, one row per family, size and check (AgentProof's and ours), plus one
+  `verify_graph` row for the whole call. AgentProof runs its six structural checks in one call, so their time is
+  one `structural` row and their own rows have no time. `states` is the number of states taken off the search
+  queue; a bound can be hit with fewer, because the bound counts every state seen. Columns: family, size, nodes,
+  edges, gateways (normalized graph), origin, check_id, median_ms, status, states, patterns, searched, limit. `results/bench_verify.meta.json` records the
+  date, CPU, Python version, repeats and bounds. `results/` is gitignored; the CSV for the paper is committed only
+  at the final evaluation.
+- Rerun:
+  `docker compose run --rm langgraph-app python scripts/bench_verify.py`
+  (`--families`, `--sizes`, `--repeats`, `--out` for a smaller run).
+
 ## 6. Choosing the best version
 
 - Keep the Pareto front over (accuracy ↑, cost ↓, latency ↓).
@@ -309,6 +334,27 @@ Bernstein's conditions (Bernstein 1966): neither writes what the other reads or 
 
 - About 40–60 tasks, spread over these categories: linear, choice (XOR), parallel opportunity, loop, needs human approval, ambiguous/trap.
 - Each task has a prompt, allowed tools, starting data, and an **independent oracle**: required tools, required orderings, forbidden tools, human step where needed, expected final data. Our own checks are never used to score accuracy, because condition B repairs against them, which would make the score circular.
+- **Task files** (`eval/tasks/<id>.json`, loaded by `eval/tasks.py`) have two parts:
+  - `verify`: only what the prompt itself states (`require_human`, `sensitive_tools`, `order_rules`, `inputs`).
+    Given to the verifier in condition B.
+  - `answer_key`: what the oracle grades against. Never passed to the pipeline.
+- **The oracle** (`eval/oracle.py`) is the automatic grader: CORRECT or WRONG, with the reasons. For now it is
+  **static**: it checks the LLM's draft without running it. Expected final data needs mock tools and an
+  executor, so it is checked later, once the mocks/executor are tested.
+  - Answer key fields: `must_use` (on at least one run), `every_run` (on every finished run), `must_not_use`
+    (not in the workflow at all), `order` (pairs `[a, b]`: on every run, each `b` comes after some `a`),
+    `not_together` (no run uses both), `needs` (shapes: `human`, `choice`, `loop`). Names are tool names or `human`.
+  - **Independent of our checks**: it shares no code with `src/verify/`. It walks through the runs of the draft
+    with its own simple rules (a step with `"join": "all"` waits for every branch, routers and branching human
+    steps take one edge, loops are unrolled twice). A run that gets stuck, or a step that can start twice at
+    the same time, makes the workflow WRONG.
+  - A draft with format errors, or no draft, is WRONG.
+- **Pilot set**: 12 tasks, 2 per category. The full set (40–60) follows after the pilot.
+- **Runner** (`eval/run.py`): every task × provider × condition (A, B) × repeat; one JSON line per run in
+  `results/eval_runs.jsonl` with the grade, the pipeline status, tokens, time and every round. Runs already in
+  the file are skipped, so an interrupted run continues with the same command. Repeats are only independent with
+  `LLM_CACHE=off`.
+  `docker compose run --rm langgraph-app python -m eval.run --tasks linear_01 --repeats 1`
 - 3 repeats per task × 3 conditions × 2 LLMs.
 - How results are analysed:
   - The **task** is the unit of analysis. Each task's success rate is taken over its 3 repeats.

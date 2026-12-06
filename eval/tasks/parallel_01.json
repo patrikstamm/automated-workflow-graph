@@ -1,0 +1,34 @@
+{
+  "id": "parallel_01",
+  "category": "parallel",
+  "prompt": "Prepare my weekly briefing: get this week's calendar events, my unread emails, and the rows of the 'Tasks' sheet, then email one combined summary to me@example.com.",
+  "tools": [
+    "calendar_list",
+    "gmail_search",
+    "sheets_read",
+    "gmail_send"
+  ],
+  "verify": {},
+  "answer_key": {
+    "every_run": [
+      "calendar_list",
+      "gmail_search",
+      "sheets_read",
+      "gmail_send"
+    ],
+    "order": [
+      [
+        "calendar_list",
+        "gmail_send"
+      ],
+      [
+        "gmail_search",
+        "gmail_send"
+      ],
+      [
+        "sheets_read",
+        "gmail_send"
+      ]
+    ]
+  }
+}
